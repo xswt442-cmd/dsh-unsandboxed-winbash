@@ -3,6 +3,13 @@
 Release notes are generated from the matching version section; newest first.
 For Chinese, see [CHANGELOG.md](CHANGELOG.md).
 
+## 0.5.1 - 2026-12-27
+
+### Fixed
+
+- Invalid arguments, unavailable context, spawn failures and cancellation keep DSH's structured error codes.
+- Background jobs report stdout and stderr through the host job output streams so `job_output` can read them.
+
 ## 0.5.0 - 2026-12-27
 
 ### Changed

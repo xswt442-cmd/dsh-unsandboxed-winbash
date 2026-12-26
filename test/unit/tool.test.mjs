@@ -8,7 +8,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import pluginDefault, { apply, inject, validateWinbashArgs } from '../../lib/tool/index.js'
+import { SubprocessError } from '../../lib/tool/kit.js'
 import { teardownSignals } from '../../lib/tool/exec.js'
 
 // A file that exists but is not a shell: `resolveGitBashPath` accepts it, so the
@@ -164,6 +166,21 @@ test('a valid argument set passes the guard, and an absent timeout is fine', () 
   assert.doesNotThrow(() => validateWinbashArgs({ command: 'ls', description: 'List files', timeoutMs: 1000 }))
 })
 
+test('winbash failures extend the host HarnessError so DSH keeps their structured identity', () => {
+  assert.throws(() => validateWinbashArgs({ command: '   ', description: 'x' }), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'ToolArgsError')
+    assert.equal(error.code, 'INVALID_ARGS')
+    return true
+  })
+  const cause = new Error('spawn denied')
+  const spawn = new SubprocessError('cannot start bash', { cause })
+  assert.ok(spawn instanceof HarnessError)
+  assert.equal(spawn.name, 'SubprocessError')
+  assert.equal(spawn.code, 'SUBPROCESS_SPAWN_FAILED')
+  assert.equal(spawn.cause, cause)
+})
+
 test('a rejected call comes back as a validation error, never as a spawn', async (t) => {
   const mounted = mount()
   t.after(() => mounted.effects.forEach((effect) => effect.dispose()))
@@ -187,7 +204,9 @@ test('an aborted call is reported as an abort', async (t) => {
     description: 'List files',
     run_in_background: true
   }, execWith(controller.signal)), (error) => {
+    assert.ok(error instanceof HarnessError)
     assert.equal(error.name, 'AbortError')
+    assert.equal(error.code, 'ABORTED')
     return true
   })
 })
@@ -205,7 +224,13 @@ test('a deployment with background execution closed rejects the parameter', asyn
     command: 'sleep 1',
     description: 'Wait',
     run_in_background: true
-  }, execWith()), /run_in_background is disabled for this deployment/)
+  }, execWith()), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'ToolContextUnavailableError')
+    assert.equal(error.code, 'TOOL_CONTEXT_UNAVAILABLE')
+    assert.match(error.message, /run_in_background is disabled for this deployment/)
+    return true
+  })
 })
 
 test('background execution without the host job registry is refused, not silently run', async (t) => {
@@ -215,7 +240,13 @@ test('background execution without the host job registry is refused, not silentl
     command: 'sleep 1',
     description: 'Wait',
     run_in_background: true
-  }, execWith()), /background jobs unavailable/)
+  }, execWith()), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'ToolContextUnavailableError')
+    assert.equal(error.code, 'TOOL_CONTEXT_UNAVAILABLE')
+    assert.match(error.message, /background jobs unavailable/)
+    return true
+  })
 })
 
 test('a background call registers a job and does not start a process by itself', async (t) => {
@@ -240,7 +271,9 @@ test('a background call registers a job and does not start a process by itself',
   assert.equal(registered[0].label, 'sleep 300', 'the job is labelled with the command it runs')
   // `run` is a thunk the registry owns: the tool never calls it here, which is what
   // makes "no process was started by this call" observable.
-  assert.deepEqual(Object.keys(registered[0]).sort(), ['kind', 'label', 'run'], 'no agent means no owner to attribute')
+  assert.deepEqual(Object.keys(registered[0]).sort(), ['kind', 'label', 'output', 'run'], 'no agent means no owner to attribute')
+  assert.deepEqual(registered[0].output.map((source) => source.channel), ['stdout', 'stderr'])
+  for (const source of registered[0].output) assert.equal(typeof source.read, 'function')
   await mounted.tool.execute({
     command: 'sleep 60',
     description: 'Wait longer',

@@ -302,9 +302,12 @@ test('end to end: commands run through Git Bash', async (t) => {
     // paired command sleeps 30s before its second line, so "not yet read" is a wide
     // margin rather than a race against a 4-second timer.
     let delta = ''
+    let offset = 0
     const until = Date.now() + 20000
     while (!delta.includes('first') && Date.now() < until) {
-      delta += bg.readOutput().delta
+      const read = bg.read('stdout', offset)
+      delta += read.text
+      offset = read.nextOffset
       if (!delta.includes('first')) await sleep(50)
     }
     assert.ok(delta.includes('first'), `the first line arrived (got: ${JSON.stringify(delta)})`)
@@ -318,7 +321,22 @@ test('end to end: commands run through Git Bash', async (t) => {
     await again.done
     assert.equal(again.status, 'completed')
     assert.equal(again.exitCode, 0)
-    assert.ok(again.readOutput().delta.includes('done'))
+    assert.ok(again.read('stdout', 0).text.includes('done'))
+  })
+
+  await t.test('background handles expose separate stdout and stderr offsets', async () => {
+    const bg = startBash(request('echo out; echo err >&2'), BASE_CONFIG, undefined)
+    await bg.done
+    const stdout = bg.read('stdout', 0)
+    const stderr = bg.read('stderr', 0)
+    assert.equal(stdout.text.trim(), 'out')
+    assert.equal(stderr.text.trim(), 'err')
+    assert.equal(stdout.nextOffset, stdout.text.length)
+    assert.equal(stderr.nextOffset, stderr.text.length)
+    const tail = bg.read('stdout', stdout.nextOffset)
+    assert.equal(tail.text, '')
+    assert.equal(tail.nextOffset, stdout.nextOffset)
+    assert.equal(tail.lossy, false)
   })
 
   await t.test('runs do not accumulate handles', async () => {

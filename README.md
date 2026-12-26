@@ -39,7 +39,8 @@ Git Bash 也无法在 dsh 的文件沙箱内启动。受限 token 会拒绝 MSYS
 - deadline 到期或调用被中止时按整棵进程树终止（`taskkill /T /F`）。
 - 一次运行在子进程的 `exit` 事件上结算，输出继续排空至多 `drainMs` 毫秒。
 - 子进程以隐藏窗口方式启动，不弹出控制台窗口。
-- `run_in_background: true` 经宿主的 `ctx.jobs` 按会话 ID 注册任务，输出可增量读取。
+- `run_in_background: true` 经宿主的 `ctx.jobs` 按会话 ID 注册任务，并通过 `JobOutputSource` 分别增量读取 stdout 与 stderr。
+- 参数错误、后台服务不可用、启动失败与取消沿用 DSH 的结构化错误码。
 
 ## 安装
 

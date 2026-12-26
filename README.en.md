@@ -39,7 +39,8 @@ Results of calls made inside a sandbox (Windows 11, restricted token):
 - A deadline or an abort terminates the whole process tree (`taskkill /T /F`).
 - A run settles on the child's `exit` event, and output keeps draining for at most `drainMs` milliseconds.
 - The child is spawned with a hidden window, so no console window appears.
-- `run_in_background: true` registers the run by session ID with the host `ctx.jobs` and allows incremental reads.
+- `run_in_background: true` registers the run by session ID with the host `ctx.jobs` and exposes separate incremental stdout and stderr `JobOutputSource` streams.
+- Invalid arguments, unavailable background services, spawn failures and cancellation keep DSH's structured error codes.
 
 ## Install
 
