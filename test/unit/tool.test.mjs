@@ -53,6 +53,7 @@ function mount(config = {}, { jobs } = {}) {
 }
 
 const AGENT = {
+  id: 'session-1',
   session: { header: { cwd: 'C:' + String.fromCharCode(92) + 'work' } }
 }
 const execWith = (signal = new AbortController().signal, agent) => ({
@@ -139,7 +140,8 @@ test('the argument guard checks the type before it touches the value', () => {
     { command: '   ', description: 'x' },
     { command: '\n\t ', description: 'x' }
   ]) assert.throws(() => validateWinbashArgs(bad), {
-    name: 'Error',
+    name: 'ToolArgsError',
+    code: 'INVALID_ARGS',
     message: /invalid command: expected a non-empty string/
   }, `command ${JSON.stringify(bad) ?? String(bad)}`)
 
@@ -244,7 +246,7 @@ test('a background call registers a job and does not start a process by itself',
     description: 'Wait longer',
     run_in_background: true
   }, execWith(undefined, AGENT))
-  assert.deepEqual(registered[1].owner, AGENT, 'a call from an agent attributes the job to it')
+  assert.deepEqual(registered[1].owner, AGENT.id, 'a call from an agent attributes the job to it')
 })
 
 test('output rendering reports a non-zero exit as a marker, not as an error', async (t) => {

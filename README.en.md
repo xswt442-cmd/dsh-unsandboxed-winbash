@@ -6,7 +6,7 @@
 [![DSH](https://img.shields.io/static/v1?label=DSH&message=plugin&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![npm](https://img.shields.io/npm/v/dsh-unsandboxed-winbash?label=npm&color=4d6bfe)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![release](https://img.shields.io/github/v/release/xswt442-cmd/dsh-unsandboxed-winbash?label=release&color=16a3a3)](https://github.com/xswt442-cmd/dsh-unsandboxed-winbash/releases)
-[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.2.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.3.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![node](https://img.shields.io/static/v1?label=node&message=%3E%3D20&color=339933&logo=node.js&logoColor=white)](https://nodejs.org)
 [![downloads](https://img.shields.io/npm/d18m/dsh-unsandboxed-winbash?label=downloads&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![license](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
@@ -39,7 +39,7 @@ Results of calls made inside a sandbox (Windows 11, restricted token):
 - A deadline or an abort terminates the whole process tree (`taskkill /T /F`).
 - A run settles on the child's `exit` event, and output keeps draining for at most `drainMs` milliseconds.
 - The child is spawned with a hidden window, so no console window appears.
-- `run_in_background: true` registers the run with the host `ctx.jobs` and allows incremental reads.
+- `run_in_background: true` registers the run by session ID with the host `ctx.jobs` and allows incremental reads.
 
 ## Install
 
@@ -108,7 +108,7 @@ When nothing is found and `bashPath` is unset, the failure is reported by the `w
 | Item | Requirement |
 | --- | --- |
 | Platform | Windows (`win32`) |
-| DSH | `>=0.2.0-rc.1` |
+| DSH | `>=0.3.0-rc.1` |
 | Node.js | `>=20` |
 | Dependency | Git for Windows (provides Git Bash) |
 

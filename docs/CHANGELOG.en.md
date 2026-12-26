@@ -3,6 +3,12 @@
 Release notes are generated from the matching version section; newest first.
 For Chinese, see [CHANGELOG.md](CHANGELOG.md).
 
+## 0.5.0 - 2026-12-27
+
+### Changed
+
+- Background jobs use session IDs on DSH 0.3 and later. Invalid arguments, unavailable background services and spawn failures carry structured error codes.
+
 ## 0.4.1 - 2026-10-24
 
 ### Fixed

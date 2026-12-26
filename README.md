@@ -6,7 +6,7 @@
 [![DSH](https://img.shields.io/static/v1?label=DSH&message=plugin&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![npm](https://img.shields.io/npm/v/dsh-unsandboxed-winbash?label=npm&color=4d6bfe)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![release](https://img.shields.io/github/v/release/xswt442-cmd/dsh-unsandboxed-winbash?label=release&color=16a3a3)](https://github.com/xswt442-cmd/dsh-unsandboxed-winbash/releases)
-[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.2.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.3.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![node](https://img.shields.io/static/v1?label=node&message=%3E%3D20&color=339933&logo=node.js&logoColor=white)](https://nodejs.org)
 [![downloads](https://img.shields.io/npm/d18m/dsh-unsandboxed-winbash?label=downloads&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![license](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
@@ -39,7 +39,7 @@ Git Bash 也无法在 dsh 的文件沙箱内启动。受限 token 会拒绝 MSYS
 - deadline 到期或调用被中止时按整棵进程树终止（`taskkill /T /F`）。
 - 一次运行在子进程的 `exit` 事件上结算，输出继续排空至多 `drainMs` 毫秒。
 - 子进程以隐藏窗口方式启动，不弹出控制台窗口。
-- `run_in_background: true` 经宿主的 `ctx.jobs` 注册任务，输出可增量读取。
+- `run_in_background: true` 经宿主的 `ctx.jobs` 按会话 ID 注册任务，输出可增量读取。
 
 ## 安装
 
@@ -108,7 +108,7 @@ Git Bash 的自动发现顺序：
 | 项目 | 要求 |
 | --- | --- |
 | 平台 | Windows（`win32`） |
-| DSH | `>=0.2.0-rc.1` |
+| DSH | `>=0.3.0-rc.1` |
 | Node.js | `>=20` |
 | 依赖 | Git for Windows（提供 Git Bash） |
 

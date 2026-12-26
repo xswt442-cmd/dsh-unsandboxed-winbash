@@ -53,11 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each entry is a host generation this plugin boots on, at or above the floor
-        # declared in `engines.dsh`. The job installs that host, registers the bundle
-        # in a temporary profile and starts it, which is the check `npm test` cannot
-        # make: a plugin that fails to mount takes the boot down.
-        dsh-spec: ['@0.2.0-rc.1', '@0.2.2-rc.1']
+        dsh-spec: ['@0.3.0-rc.1', '@0.3.0-rc.5']
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
