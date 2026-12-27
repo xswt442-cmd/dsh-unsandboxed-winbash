@@ -6,7 +6,7 @@
 [![DSH](https://img.shields.io/static/v1?label=DSH&message=plugin&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![npm](https://img.shields.io/npm/v/dsh-unsandboxed-winbash?label=npm&color=4d6bfe)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![release](https://img.shields.io/github/v/release/xswt442-cmd/dsh-unsandboxed-winbash?label=release&color=16a3a3)](https://github.com/xswt442-cmd/dsh-unsandboxed-winbash/releases)
-[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.3.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.4.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![node](https://img.shields.io/static/v1?label=node&message=%3E%3D20&color=339933&logo=node.js&logoColor=white)](https://nodejs.org)
 [![downloads](https://img.shields.io/npm/d18m/dsh-unsandboxed-winbash?label=downloads&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![license](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
@@ -36,7 +36,9 @@ Results of calls made inside a sandbox (Windows 11, restricted token):
 - The result keeps roughly the last `maxOutputBytes` bytes of output, and anything beyond that goes to a spill file whose path the result reports.
 - Truncation happens at character boundaries, so a multi-byte character is never cut into a replacement character.
 - The child environment is scrubbed by `scrubbedParentEnv` from `lib/tool/kit.js`.
-- A deadline or an abort terminates the whole process tree (`taskkill /T /F`).
+- A foreground command terminates its whole process tree (`taskkill /T /F`) when its deadline expires, and an abort terminates the tree as well.
+- When the host provides `ctx.jobs`, foreground commands register with `attached: true`; a normal finish removes the record, and a timeout is cleaned up or moved to the background only when explicitly requested.
+- Passing `detach_on_timeout: true` promotes a still-running foreground command through `registry.detach`, returns its job id, and keeps its output available to `job_output`.
 - A run settles on the child's `exit` event, and output keeps draining for at most `drainMs` milliseconds.
 - The child is spawned with a hidden window, so no console window appears.
 - `run_in_background: true` registers the run by session ID with the host `ctx.jobs` and exposes separate incremental stdout and stderr `JobOutputSource` streams.
@@ -78,6 +80,8 @@ Restart DSH Web after installing.
         enableRunInBackground: true
 ```
 
+Foreground commands use a hard timeout by default and terminate their process tree on expiry. Passing `detach_on_timeout: true` explicitly keeps a still-running command as a background job and returns its job id so `job_output` can continue reading it. This option requires the host job registry and its control tools.
+
 Git Bash discovery order:
 
 | Order | Path |
@@ -101,7 +105,7 @@ When nothing is found and `bashPath` is unset, the failure is reported by the `w
 - `pwsh`, the permission presets, the `/permission` command and the `fs` tools keep the sandbox and approval policy they already had.
 - Use the `fs` tools for file edits that need to stay confined and reviewable.
 - Environment variables whose name contains `KEY`, `PASSWORD`, `SECRET` or `TOKEN`, and every `DSH_*` variable of the parent, are not forwarded to the child; the child receives the `DSH_*` facts supplied by `dshEnv` and what Git needs.
-- A timeout or an abort terminates the whole process tree.
+- The default hard timeout or an abort terminates the whole process tree; a timeout keeps the command running as a background job only when `detach_on_timeout: true` is passed explicitly.
 - A background task cleans up its process tree when the host exits.
 
 ## Platform and compatibility
@@ -109,7 +113,7 @@ When nothing is found and `bashPath` is unset, the failure is reported by the `w
 | Item | Requirement |
 | --- | --- |
 | Platform | Windows (`win32`) |
-| DSH | `>=0.3.0-rc.1` |
+| DSH | `>=0.4.0-rc.1` |
 | Node.js | `>=20` |
 | Dependency | Git for Windows (provides Git Bash) |
 

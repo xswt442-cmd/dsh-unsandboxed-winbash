@@ -9,7 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
-import pluginDefault, { apply, inject, validateWinbashArgs } from '../../lib/tool/index.js'
+import pluginDefault, { apply, inject, validateWinbashArgs, waitForAttachedJob } from '../../lib/tool/index.js'
 import { SubprocessError } from '../../lib/tool/kit.js'
 import { teardownSignals } from '../../lib/tool/exec.js'
 
@@ -72,7 +72,7 @@ test('the tool keeps the identity and the surface it is known by', async (t) => 
   // Renaming the tool would invalidate every prompt and transcript that already
   // refers to it, so the name is part of the contract, not a label.
   assert.equal(mounted.tool.name, 'winbash')
-  assert.deepEqual(Object.keys(mounted.tool.parameters.properties), FOREGROUND_PARAMETERS.concat('run_in_background'))
+  assert.deepEqual(Object.keys(mounted.tool.parameters.properties), FOREGROUND_PARAMETERS.concat('run_in_background', 'detach_on_timeout'))
   assert.equal(mounted.tools.length, 1, 'the plugin adds one tool and replaces nothing')
 })
 
@@ -159,11 +159,17 @@ test('the argument guard checks the type before it touches the value', () => {
     { command: 'ls', description: 'x', timeoutMs: Number.NaN },
     { command: 'ls', description: 'x', timeoutMs: Number.POSITIVE_INFINITY }
   ]) assert.throws(() => validateWinbashArgs(bad), /invalid timeoutMs: expected a positive number/)
+
+  for (const bad of [
+    { command: 'ls', description: 'x', detach_on_timeout: 'yes' },
+    { command: 'ls', description: 'x', detach_on_timeout: 1 }
+  ]) assert.throws(() => validateWinbashArgs(bad), /invalid detach_on_timeout: expected a boolean/)
 })
 
 test('a valid argument set passes the guard, and an absent timeout is fine', () => {
   assert.doesNotThrow(() => validateWinbashArgs({ command: 'ls', description: 'List files' }))
   assert.doesNotThrow(() => validateWinbashArgs({ command: 'ls', description: 'List files', timeoutMs: 1000 }))
+  assert.doesNotThrow(() => validateWinbashArgs({ command: 'ls', description: 'List files', detach_on_timeout: true }))
 })
 
 test('winbash failures extend the host HarnessError so DSH keeps their structured identity', () => {
@@ -210,6 +216,22 @@ test('an aborted call is reported as an abort', async (t) => {
     return true
   })
 })
+
+test('an already-aborted foreground call does not start a process', async (t) => {
+  const mounted = mount()
+  t.after(() => mounted.effects.forEach((effect) => effect.dispose()))
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(() => mounted.tool.execute({
+    command: 'ls',
+    description: 'List files'
+  }, execWith(controller.signal)), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'AbortError')
+    assert.equal(error.code, 'ABORTED')
+    return true
+  })
+})
 //#endregion
 //#region background policy
 test('a deployment with background execution closed rejects the parameter', async (t) => {
@@ -217,6 +239,7 @@ test('a deployment with background execution closed rejects the parameter', asyn
   t.after(() => mounted.effects.forEach((effect) => effect.dispose()))
   // The parameter is not offered to the model at all...
   assert.equal('run_in_background' in mounted.tool.parameters.properties, false)
+  assert.equal('detach_on_timeout' in mounted.tool.parameters.properties, false)
   assert.match(mounted.tool.description, /Background execution is not available/)
   // ...and the tool still refuses it when a model sends it anyway: the host schema
   // does not forbid extra properties, so this guard is the enforcement point.
@@ -231,6 +254,17 @@ test('a deployment with background execution closed rejects the parameter', asyn
     assert.match(error.message, /run_in_background is disabled for this deployment/)
     return true
   })
+  await assert.rejects(() => mounted.tool.execute({
+    command: 'sleep 1',
+    description: 'Wait',
+    detach_on_timeout: true
+  }, execWith()), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'ToolContextUnavailableError')
+    assert.equal(error.code, 'TOOL_CONTEXT_UNAVAILABLE')
+    assert.match(error.message, /detach_on_timeout is disabled for this deployment/)
+    return true
+  })
 })
 
 test('background execution without the host job registry is refused, not silently run', async (t) => {
@@ -240,6 +274,17 @@ test('background execution without the host job registry is refused, not silentl
     command: 'sleep 1',
     description: 'Wait',
     run_in_background: true
+  }, execWith()), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'ToolContextUnavailableError')
+    assert.equal(error.code, 'TOOL_CONTEXT_UNAVAILABLE')
+    assert.match(error.message, /background jobs unavailable/)
+    return true
+  })
+  await assert.rejects(() => mounted.tool.execute({
+    command: 'sleep 1',
+    description: 'Wait',
+    detach_on_timeout: true
   }, execWith()), (error) => {
     assert.ok(error instanceof HarnessError)
     assert.equal(error.name, 'ToolContextUnavailableError')
@@ -269,9 +314,10 @@ test('a background call registers a job and does not start a process by itself',
   })
   assert.equal(registered[0].kind, 'winbash')
   assert.equal(registered[0].label, 'sleep 300', 'the job is labelled with the command it runs')
+  assert.equal(registered[0].description, 'Wait')
   // `run` is a thunk the registry owns: the tool never calls it here, which is what
   // makes "no process was started by this call" observable.
-  assert.deepEqual(Object.keys(registered[0]).sort(), ['kind', 'label', 'output', 'run'], 'no agent means no owner to attribute')
+  assert.deepEqual(Object.keys(registered[0]).sort(), ['description', 'kind', 'label', 'output', 'run'], 'no agent means no owner to attribute')
   assert.deepEqual(registered[0].output.map((source) => source.channel), ['stdout', 'stderr'])
   for (const source of registered[0].output) assert.equal(typeof source.read, 'function')
   await mounted.tool.execute({
@@ -310,5 +356,193 @@ test('output rendering reports a non-zero exit as a marker, not as an error', as
     jobId: 'job-7'
   })
   assert.equal(background[0].text, 'started background job job-7')
+  const promoted = mounted.tool.output.render({}, {
+    kind: 'promoted',
+    jobId: 'job-8',
+    timeoutMs: 500,
+    output: 'partial\n'
+  })
+  assert.equal(promoted[0].text, 'partial\n[still running after 500ms; moved to background job job-8]')
+})
+//#endregion
+//#region foreground job lifecycle
+function attachedView(status, detail) {
+  return {
+    id: 'winbash-1',
+    status,
+    ...detail === void 0 ? {} : { detail },
+    output: {
+      total: 0,
+      earliest: 0
+    }
+  }
+}
+
+function attachedJobHarness({ waitResults, readResult, processResult } = {}) {
+  const calls = []
+  let waitIndex = 0
+  const registry = {
+    async wait(id, timeoutMs, owner, signal) {
+      calls.push({
+        op: 'wait',
+        id,
+        timeoutMs,
+        owner,
+        aborted: signal?.aborted === true
+      })
+      if (signal?.aborted) throw new Error('wait aborted')
+      const next = waitResults?.[waitIndex++]
+      if (next instanceof Error) throw next
+      return next ?? attachedView('completed')
+    },
+    kill(id, owner, reason) {
+      calls.push({
+        op: 'kill',
+        id,
+        owner,
+        reason
+      })
+      return 'requested'
+    },
+    detach(id, owner) {
+      calls.push({
+        op: 'detach',
+        id,
+        owner
+      })
+    },
+    remove(id, owner) {
+      calls.push({
+        op: 'remove',
+        id,
+        owner
+      })
+    },
+    read(id, owner) {
+      calls.push({
+        op: 'read',
+        id,
+        owner
+      })
+      return readResult ?? {
+        chunks: [],
+        lossy: false,
+        job: attachedView('running')
+      }
+    }
+  }
+  const process = {
+    async result() {
+      calls.push({ op: 'result' })
+      return processResult ?? {
+        exitCode: 0,
+        signal: null,
+        stdout: {
+          text: 'done',
+          truncated: false
+        },
+        stderr: {
+          text: '',
+          truncated: false
+        }
+      }
+    }
+  }
+  return {
+    calls,
+    attached: {
+      id: 'winbash-1',
+      process: () => process
+    },
+    registry
+  }
+}
+
+test('a completed attached foreground job removes its record and returns the foreground result', async () => {
+  const harness = attachedJobHarness({
+    waitResults: [attachedView('completed')]
+  })
+  const result = await waitForAttachedJob(harness.registry, harness.attached, execWith(), 500, false)
+  assert.equal(result.kind, 'foreground')
+  assert.equal(result.exitCode, 0)
+  assert.equal(result.timedOut, false)
+  assert.equal(result.stdout.text, 'done')
+  assert.deepEqual(harness.calls.map((call) => call.op), ['wait', 'remove', 'result'])
+})
+
+test('the default timeout kills the attached job and returns a timed-out foreground result', async () => {
+  const harness = attachedJobHarness({
+    waitResults: [attachedView('running'), attachedView('killed', 'killed before exit; timed out after 500ms')],
+    processResult: {
+      exitCode: 1,
+      signal: null,
+      stdout: {
+        text: 'partial',
+        truncated: false
+      },
+      stderr: {
+        text: '',
+        truncated: false
+      }
+    }
+  })
+  const result = await waitForAttachedJob(harness.registry, harness.attached, execWith(), 500, false)
+  assert.equal(result.kind, 'foreground')
+  assert.equal(result.timedOut, true)
+  assert.equal(result.exitCode, 1)
+  assert.equal(result.stdout.text, 'partial')
+  assert.deepEqual(harness.calls.map((call) => call.op), ['wait', 'kill', 'wait', 'remove', 'result'])
+  assert.equal(harness.calls.find((call) => call.op === 'kill').reason, 'timed out after 500ms')
+})
+
+test('explicit detach_on_timeout promotes the attached job and seeds job_output with the consumed output', async () => {
+  const harness = attachedJobHarness({
+    waitResults: [attachedView('running')],
+    readResult: {
+      chunks: [
+        {
+          at: 0,
+          channel: 'stdout',
+          text: 'partial'
+        },
+        {
+          at: 7,
+          channel: 'stderr',
+          text: 'warning'
+        }
+      ],
+      lossy: true,
+      job: {
+        ...attachedView('running'),
+        output: {
+          total: 14,
+          earliest: 1,
+          spillPaths: ['C:\\tmp\\stdout.log']
+        }
+      }
+    }
+  })
+  const result = await waitForAttachedJob(harness.registry, harness.attached, execWith(), 500, true)
+  assert.equal(result.kind, 'promoted')
+  assert.equal(result.jobId, 'winbash-1')
+  assert.equal(result.timeoutMs, 500)
+  assert.equal(result.output, 'partial\n[stderr]\nwarning\n[some output was dropped from memory; full output: C:\\tmp\\stdout.log]')
+  assert.deepEqual(harness.calls.map((call) => call.op), ['wait', 'detach', 'read'])
+})
+
+test('aborting a foreground call kills the attached job, removes its record, and throws AbortError', async () => {
+  const harness = attachedJobHarness({
+    waitResults: [attachedView('killed')]
+  })
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(() => waitForAttachedJob(harness.registry, harness.attached, execWith(controller.signal), 500, false), (error) => {
+    assert.ok(error instanceof HarnessError)
+    assert.equal(error.name, 'AbortError')
+    assert.equal(error.code, 'ABORTED')
+    return true
+  })
+  assert.deepEqual(harness.calls.map((call) => call.op), ['wait', 'kill', 'wait', 'remove'])
+  assert.equal(harness.calls.find((call) => call.op === 'kill').reason, 'tool call aborted')
 })
 //#endregion

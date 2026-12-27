@@ -6,7 +6,7 @@
 [![DSH](https://img.shields.io/static/v1?label=DSH&message=plugin&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![npm](https://img.shields.io/npm/v/dsh-unsandboxed-winbash?label=npm&color=4d6bfe)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![release](https://img.shields.io/github/v/release/xswt442-cmd/dsh-unsandboxed-winbash?label=release&color=16a3a3)](https://github.com/xswt442-cmd/dsh-unsandboxed-winbash/releases)
-[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.3.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.4.0-rc.1&color=4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 [![node](https://img.shields.io/static/v1?label=node&message=%3E%3D20&color=339933&logo=node.js&logoColor=white)](https://nodejs.org)
 [![downloads](https://img.shields.io/npm/d18m/dsh-unsandboxed-winbash?label=downloads&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-unsandboxed-winbash)
 [![license](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
@@ -36,7 +36,9 @@ Git Bash 也无法在 dsh 的文件沙箱内启动。受限 token 会拒绝 MSYS
 - 结果保留输出末尾约 `maxOutputBytes` 字节，超出的部分写入 spill 文件并在结果里给出路径。
 - 截断按字符边界进行，多字节字符不会被切成乱码。
 - 子进程环境由 `lib/tool/kit.js` 的 `scrubbedParentEnv` 擦除。
-- deadline 到期或调用被中止时按整棵进程树终止（`taskkill /T /F`）。
+- 前台命令默认在 deadline 到期时按整棵进程树终止（`taskkill /T /F`），调用被中止时也终止整棵树。
+- 宿主提供 `ctx.jobs` 时，前台命令以 `attached: true` 登记；正常结束后移除记录，超时后由调用方清理或按显式选择转入后台。
+- 显式传入 `detach_on_timeout: true` 时，超时仍在运行的前台命令通过 `registry.detach` 进入后台任务，返回任务 ID，并可继续用 `job_output` 读取输出。
 - 一次运行在子进程的 `exit` 事件上结算，输出继续排空至多 `drainMs` 毫秒。
 - 子进程以隐藏窗口方式启动，不弹出控制台窗口。
 - `run_in_background: true` 经宿主的 `ctx.jobs` 按会话 ID 注册任务，并通过 `JobOutputSource` 分别增量读取 stdout 与 stderr。
@@ -78,6 +80,8 @@ dsh plugin --profile web add github:xswt442-cmd/dsh-unsandboxed-winbash
         enableRunInBackground: true
 ```
 
+前台命令默认使用硬超时，到期后终止整棵进程树。调用方显式传入 `detach_on_timeout: true` 时，超时仍在运行的命令会转入后台任务并返回任务 ID，后续用 `job_output` 继续读取。该选项需要宿主提供任务注册表与控制工具。
+
 Git Bash 的自动发现顺序：
 
 | 顺序 | 路径 |
@@ -101,7 +105,7 @@ Git Bash 的自动发现顺序：
 - `pwsh`、权限预设、`/permission` 命令与 `fs` 工具仍受各自的沙箱与审批策略约束。
 - 需要受限、可审计的文件改动请用 `fs` 工具。
 - 名字含 `KEY`、`PASSWORD`、`SECRET`、`TOKEN` 的环境变量与全部父进程 `DSH_*` 变量都不传给子进程；子进程收到的是 `dshEnv` 提供的 `DSH_*` 事实与 Git 运行所需的变量。
-- 超时或被中止时按整棵进程树终止。
+- 默认硬超时或被中止时按整棵进程树终止；只有显式传入 `detach_on_timeout: true` 才会在超时后保留为后台任务。
 - 后台任务在宿主退出时同步清理进程树。
 
 ## 平台与兼容性
@@ -109,7 +113,7 @@ Git Bash 的自动发现顺序：
 | 项目 | 要求 |
 | --- | --- |
 | 平台 | Windows（`win32`） |
-| DSH | `>=0.3.0-rc.1` |
+| DSH | `>=0.4.0-rc.1` |
 | Node.js | `>=20` |
 | 依赖 | Git for Windows（提供 Git Bash） |
 

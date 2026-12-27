@@ -339,6 +339,16 @@ test('end to end: commands run through Git Bash', async (t) => {
     assert.equal(tail.lossy, false)
   })
 
+  await t.test('a started run returns its final collected result after settlement', async () => {
+    const bg = startBash(request('echo result-out; echo result-err >&2'), BASE_CONFIG, undefined)
+    const result = await bg.result()
+    assert.equal(result.exitCode, 0)
+    assert.equal(result.signal, null)
+    assert.equal(result.spawnError, undefined)
+    assert.equal(result.stdout.text.trim(), 'result-out')
+    assert.equal(result.stderr.text.trim(), 'result-err')
+  })
+
   await t.test('runs do not accumulate handles', async () => {
     // The residue of one run is bounded (see the file header). Growth per run is the
     // real bug this guards: a leaked pipe or child would keep a long-lived host from

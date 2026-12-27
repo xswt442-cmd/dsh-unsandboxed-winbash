@@ -3,6 +3,15 @@
 Release notes are generated from the matching version section; newest first.
 For Chinese, see [CHANGELOG.md](CHANGELOG.md).
 
+## 0.6.0 - 2026-12-27
+
+### Changed
+
+- Raise the minimum supported DSH version to `0.4.0-rc.1` and move the CI host matrix to that version.
+- Register foreground commands as attached jobs when the host provides a job registry. Remove the record after a normal finish, hard timeout, or cancellation.
+- Keep the default hard timeout. Passing `detach_on_timeout: true` explicitly moves a timed-out command to a background job that `job_output` can continue reading.
+- Add the command description and tool-call identity to background job records while keeping session ownership and structured error codes.
+
 ## 0.5.1 - 2026-12-27
 
 ### Fixed
